@@ -25,12 +25,39 @@ esac
 ARCH="$(uname -m)"
 log "OS: $PRETTY_NAME (EL${EL_VER}, ${ARCH})"
 
+IS_STREAM=false
+[[ "${ID}" == "centos" ]] && IS_STREAM=true
+
+if [[ "${IS_STREAM}" == "true" ]]; then
+  rpm -q pgdg-redhat-repo >/dev/null 2>&1 && rpm -e --nodeps pgdg-redhat-repo || true
+  rm -f /etc/yum.repos.d/pgdg-redhat-all.repo /etc/yum.repos.d/pgdg-redhat-all.repo.rpmsave
+  dnf clean all >/dev/null 2>&1 || true
+fi
+
 log "Update sistem & install tools dasar"
 dnf -y update
 dnf -y install curl openssl
 
 log "Install repo PGDG & PostgreSQL ${PG_VERSION}"
-dnf -y install "https://download.postgresql.org/pub/repos/yum/reporpms/EL-${EL_VER}-${ARCH}/pgdg-redhat-repo-latest.noarch.rpm"
+if [[ "${IS_STREAM}" == "true" ]]; then
+  cat > /etc/yum.repos.d/pgdg-custom.repo <<REPO
+[pgdg-common]
+name=PostgreSQL common RPMs for RHEL ${EL_VER} - ${ARCH}
+baseurl=https://download.postgresql.org/pub/repos/yum/common/redhat/rhel-${EL_VER}-${ARCH}
+enabled=1
+gpgcheck=1
+gpgkey=https://download.postgresql.org/pub/repos/yum/keys/PGDG-RPM-GPG-KEY-RHEL
+
+[pgdg${PG_VERSION}]
+name=PostgreSQL ${PG_VERSION} for RHEL ${EL_VER} - ${ARCH}
+baseurl=https://download.postgresql.org/pub/repos/yum/${PG_VERSION}/redhat/rhel-${EL_VER}-${ARCH}
+enabled=1
+gpgcheck=1
+gpgkey=https://download.postgresql.org/pub/repos/yum/keys/PGDG-RPM-GPG-KEY-RHEL
+REPO
+else
+  dnf -y install "https://download.postgresql.org/pub/repos/yum/reporpms/EL-${EL_VER}-${ARCH}/pgdg-redhat-repo-latest.noarch.rpm"
+fi
 dnf -qy module disable postgresql || true
 dnf -y install "postgresql${PG_VERSION}-server" "postgresql${PG_VERSION}-contrib"
 
